@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fusion 360 Word Search</title>
+  <style>
+    :root {
+      --fusion-blue: #0f6cbd;
+      --fusion-blue-dark: #073763;
+      --fusion-orange: #f28c28;
+      --fusion-orange-dark: #b85f00;
+      --fusion-bg: #f4f6f8;
+      --fusion-text: #111827;
+      --selecting: #cfe8ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, Helvetica, sans-serif;
+      background: linear-gradient(135deg, #263238 0%, #f4f6f8 48%, #f28c28 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      user-select: none;
+    }
+
+    .app {
+      width: min(1180px, 100%);
+      background: #ffffff;
+      border: 8px solid var(--fusion-blue-dark);
+      box-shadow: 0 4px 18px rgba(0,0,0,.28);
+      position: relative;
+    }
+
+    .title-bar {
+      height: 46px;
+      background: linear-gradient(90deg, var(--fusion-blue-dark), var(--fusion-blue));
+      color: white;
+      display: grid;
+      grid-template-columns: 200px 1fr 340px;
+      align-items: center;
+      font-size: 23px;
+      font-weight: 900;
+      letter-spacing: .5px;
+    }
+
+    .title-bar span {
+      grid-column: 2;
+      text-align: center;
+    }
+
+    .grade-display {
+      grid-column: 1;
+      font-size: 18px;
+      font-weight: 900;
+      padding-left: 14px;
+      color: #ffffff;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .student-name-display {
+      grid-column: 3;
+      font-size: 16px;
+      font-weight: 900;
+      padding-right: 10px;
+      color: #ffffff;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-bar {
+      background: var(--fusion-orange);
+      color: #111;
+      min-height: 42px;
+      display: grid;
+      grid-template-columns: 120px 135px 145px 1fr 80px;
+      align-items: center;
+      text-align: center;
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .status-bar button {
+      height: 100%;
+      min-height: 42px;
+      border: none;
+      border-left: 1px solid rgba(0,0,0,.25);
+      background: transparent;
+      color: #111;
+      font-size: 26px;
+      cursor: pointer;
+    }
+
+    .score-box {
+      position: relative;
+      min-height: 42px;
+      display: grid;
+      place-items: center;
+    }
+
+    .score-delta {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%,-50%);
+      font-size: 24px;
+      font-weight: 900;
+      opacity: 0;
+      pointer-events: none;
+      text-shadow: 0 2px 6px rgba(0,0,0,.35);
+      white-space: nowrap;
+    }
+
+    .score-delta.show.positive { color: #063b74; animation: scoreUp 1s ease-out forwards; }
+    .score-delta.show.negative { color: #9b1c1c; animation: scoreDown 1s ease-out forwards; }
+
+    .main {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: 650px;
+    }
+
+    .sidebar {
+      background: #e8edf2;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: "Courier New", monospace;
+      font-size: 15px;
+      line-height: 1.15;
+      overflow-y: auto;
+      max-height: 720px;
+    }
+
+    .word { white-space: nowrap; }
+    .word.found { color: #777; text-decoration: line-through; }
+
+    .puzzle-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow: auto;
+      background: #fff;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(var(--cols), 30px);
+      grid-template-rows: repeat(var(--rows), 30px);
+      touch-action: none;
+      transition: box-shadow .25s ease, transform .25s ease;
+    }
+
+    .cell {
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      cursor: pointer;
+      position: relative;
+      transition: transform .12s ease, background .12s ease, color .12s ease;
+    }
+
+    .cell.selecting {
+      background: var(--selecting);
+      opacity: 1 !important;
+      animation: none !important;
+      z-index: 2;
+    }
+
+    .cell.found { color: #fff; font-weight: 900; z-index: 3; }
+    .cell.found-color-0 { background: #0f6cbd; }
+    .cell.found-color-1 { background: #ef6c00; }
+    .cell.found-color-2 { background: #2e7d32; }
+    .cell.found-color-3 { background: #6a1b9a; }
+    .cell.found-color-4 { background: #00838f; }
+    .cell.found-color-5 { background: #ad1457; }
+    .cell.found-color-6 { background: #455a64; }
+    .cell.found-color-7 { background: #5d4037; }
+
+    .cell.selection-pop { animation: selectionPop .22s ease-out; }
+    .cell.row-escape:not(.selecting) { animation: rowEscape 1.8s ease-in-out !important; z-index: 12; }
+    .cell.random-zoom:not(.found):not(.selecting) { animation: randomZoom .65s ease-in-out; z-index: 4; }
+    .cell.danger-pop:not(.found):not(.selecting) { animation: dangerPop .85s ease-in-out; z-index: 4; }
+    .cell.swap-flash:not(.found):not(.selecting) { animation: swapFlash .9s ease-in-out; z-index: 4; }
+
+    .flicker-active .cell:not(.found):not(.selecting) {
+      animation-name: letterFlicker;
+      animation-iteration-count: infinite;
+      animation-timing-function: ease-in-out;
+    }
+
+    .flicker-active .cell.flicker-1 { animation-duration: 3.8s; animation-delay: 0s; }
+    .flicker-active .cell.flicker-2 { animation-duration: 4.4s; animation-delay: .7s; }
+    .flicker-active .cell.flicker-3 { animation-duration: 5s; animation-delay: 1.2s; }
+    .flicker-active .cell.flicker-4 { animation-duration: 5.8s; animation-delay: 1.7s; }
+    .flicker-active .cell.flicker-5 { animation-duration: 6.6s; animation-delay: 2.2s; }
+    .flicker-active .cell.no-flicker { animation: none !important; opacity: 1 !important; }
+
+    .pressure-active .status-bar { animation: pressurePulse 1s ease-in-out infinite; }
+    .pressure-active .grid { box-shadow: 0 0 0 6px rgba(242,140,40,.28); }
+
+    .pressure-countdown {
+      margin-left: 8px;
+      padding: 3px 10px;
+      border: 3px solid #111;
+      background: #111;
+      color: #ffd99b;
+      border-radius: 999px;
+      font-weight: 900;
+      animation: countdownThreat .8s ease-in-out infinite;
+    }
+
+    .pressure-loss {
+      margin-left: 6px;
+      padding: 3px 8px;
+      border: 2px solid #111;
+      background: #6b2d00;
+      color: #fff;
+      border-radius: 6px;
+      font-weight: 900;
+    }
+
+    .target-word {
+      color: #fff;
+      background: var(--fusion-blue-dark);
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 2px solid rgba(255,255,255,.55);
+      box-shadow: 0 0 8px rgba(0,0,0,.25);
+      letter-spacing: .5px;
+    }
+
+    .danger-active.app { box-shadow: 0 0 30px rgba(242,140,40,.9), 0 4px 18px rgba(0,0,0,.25); }
+    .danger-active .grid {
+      animation: dangerGridPulse 1.2s ease-in-out infinite;
+      background: radial-gradient(circle, rgba(242,140,40,.09), transparent 65%);
+    }
+    .danger-active .status-bar {
+      background: linear-gradient(90deg, #111, var(--fusion-orange), #111);
+      color: #fff;
+    }
+
+    .mirror-active .cell:not(.found):not(.selecting) { transform: scaleX(-1); }
+
+    .app.final-boss-active::before {
+      content: "FINAL WORD: CLICK EACH LETTER OF THE ASSIGNED FUSION TERM IN ORDER";
+      position: absolute;
+      left: 8px;
+      top: 94px;
+      width: 244px;
+      z-index: 20;
+      background: #111;
+      color: #fff;
+      border: 4px solid var(--fusion-orange);
+      padding: 12px 10px;
+      font-size: 16px;
+      line-height: 1.25;
+      font-weight: 900;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,.35);
+      pointer-events: none;
+    }
+
+    .cell.boss-clicked {
+      background: var(--fusion-blue-dark) !important;
+      color: #fff !important;
+      transform: scale(1.35);
+      z-index: 6;
+    }
+
+    .cell.boss-blast { animation: bossLetterBlast .55s ease-out; z-index: 25 !important; }
+
+    .click-explosion {
+      position: fixed;
+      left: 0;
+      top: 0;
+      pointer-events: none;
+      z-index: 140;
+      transform: translate(-50%,-50%);
+    }
+
+    .click-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%,-50%) scale(.2);
+      border-radius: 50%;
+      border: 4px solid rgba(255,255,255,.9);
+      box-shadow: 0 0 18px rgba(255,255,255,.75);
+      animation: clickRingBurst .85s ease-out forwards;
+    }
+
+    .click-core {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      transform: translate(-50%,-50%) scale(.2);
+      background: radial-gradient(circle, #fff 0%, #ffd99b 45%, var(--fusion-orange) 100%);
+      box-shadow: 0 0 24px rgba(255,255,255,.9);
+      animation: clickCoreBurst .65s ease-out forwards;
+    }
+
+    .click-spark {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      transform: translate(-50%,-50%) rotate(var(--angle)) translateX(0) scale(1);
+      animation: clickSparkBurst .9s ease-out forwards;
+      box-shadow: 0 0 14px currentColor;
+    }
+
+    .fireworks, .confetti {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .fireworks { z-index: 100; background: rgba(15,108,189,.08); }
+    .confetti { z-index: 120; }
+
+    .firework {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      left: var(--x);
+      top: var(--y);
+      background: hsl(var(--h),90%,60%);
+      box-shadow: 0 0 16px hsl(var(--h),90%,65%);
+      animation: fireworkBurst 1.4s ease-out forwards;
+      transform: rotate(var(--angle)) translateX(0);
+    }
+
+    .confetti-piece {
+      position: absolute;
+      top: -12vh;
+      width: 12px;
+      height: 26px;
+      border-radius: 2px;
+      opacity: .95;
+      background: hsl(var(--h),90%,60%);
+      animation: confettiFall var(--dur) linear forwards;
+    }
+
+    .win-banner {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%,-50%);
+      z-index: 130;
+      background: linear-gradient(135deg, #fff 0%, #f6f9ff 100%);
+      border: 12px solid var(--fusion-blue-dark);
+      color: var(--fusion-blue-dark);
+      padding: 34px 56px;
+      text-align: center;
+      font-size: clamp(38px,6vw,88px);
+      font-weight: 900;
+      box-shadow: 0 18px 48px rgba(0,0,0,.35);
+      animation: winBannerMega 4.8s ease-in-out forwards;
+      pointer-events: none;
+    }
+
+    .start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #263238 0%, #fff 50%, var(--fusion-orange) 100%);
+      padding: 24px;
+    }
+
+    .start-screen.hidden { display: none; }
+
+    .start-card {
+      width: min(650px,92vw);
+      background: #fff;
+      border: 10px solid var(--fusion-blue-dark);
+      box-shadow: 0 18px 50px rgba(0,0,0,.38);
+      padding: 38px 42px;
+      text-align: center;
+    }
+
+    .start-title {
+      color: var(--fusion-blue-dark);
+      font-size: clamp(36px,6vw,66px);
+      font-weight: 900;
+      line-height: 1;
+      margin-bottom: 14px;
+    }
+
+    .start-subtitle {
+      color: #111;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.35;
+      margin-bottom: 22px;
+    }
+
+    .student-name-input {
+      width: min(460px,100%);
+      font-size: 22px;
+      font-weight: 800;
+      padding: 14px 16px;
+      margin: 0 auto 22px auto;
+      display: block;
+      border: 4px solid var(--fusion-blue-dark);
+      text-align: center;
+      outline: none;
+    }
+
+    .student-name-input:focus { box-shadow: 0 0 0 4px rgba(15,108,189,.22); }
+
+    .start-btn {
+      border: none;
+      background: var(--fusion-orange);
+      color: #111;
+      font-size: clamp(30px,5vw,56px);
+      font-weight: 900;
+      padding: 18px 40px;
+      cursor: pointer;
+      box-shadow: 0 10px 0 var(--fusion-orange-dark), 0 16px 30px rgba(0,0,0,.28);
+      transition: transform .12s ease, box-shadow .12s ease;
+    }
+
+    .start-btn:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 13px 0 var(--fusion-orange-dark), 0 20px 34px rgba(0,0,0,.32);
+    }
+
+    .start-btn:active {
+      transform: translateY(6px);
+      box-shadow: 0 4px 0 var(--fusion-orange-dark), 0 10px 20px rgba(0,0,0,.25);
+    }
+
+    .message {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,.78);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 15px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s ease;
+      z-index: 50;
+    }
+
+    .message.show { opacity: 1; }
+
+    .app.shake-soft { animation: shakeSoft .28s ease-in-out; }
+    .app.challenge-warning { animation: challengeWarning .55s ease-in-out; }
+
+    .app.challenge-warning::after {
+      content: "WRONG TARGET";
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(242,140,40,.23);
+      color: rgba(255,255,255,.9);
+      font-size: clamp(42px,8vw,96px);
+      font-weight: 900;
+      letter-spacing: 6px;
+      text-shadow: 0 4px 18px rgba(0,0,0,.45);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .status-bar.challenge-flash { animation: flashRed .65s ease-in-out; }
+
+    @keyframes scoreUp {
+      0% { opacity: 0; transform: translate(-50%,-50%) scale(.8); }
+      20% { opacity: 1; transform: translate(-50%,-85%) scale(1.1); }
+      100% { opacity: 0; transform: translate(-50%,-130%) scale(1); }
+    }
+
+    @keyframes scoreDown {
+      0% { opacity: 0; transform: translate(-50%,-50%) scale(.8); }
+      20% { opacity: 1; transform: translate(-50%,-20%) scale(1.08); }
+      100% { opacity: 0; transform: translate(-50%,20%) scale(1); }
+    }
+
+    @keyframes shakeSoft {
+      0%,100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    @keyframes challengeWarning {
+      0%,100% { transform: translateX(0) scale(1); filter: none; }
+      15% { transform: translateX(-14px) scale(1.01); filter: saturate(1.8); }
+      30% { transform: translateX(14px) scale(1.01); filter: saturate(1.8); }
+      45% { transform: translateX(-10px) scale(1.01); filter: saturate(1.8); }
+      60% { transform: translateX(10px) scale(1.01); filter: saturate(1.8); }
+      75% { transform: translateX(-5px) scale(1.005); filter: saturate(1.4); }
+    }
+
+    @keyframes flashRed {
+      0%,100% { background: var(--fusion-orange); }
+      25% { background: #814000; }
+      50% { background: #ffb45c; }
+      75% { background: #814000; }
+    }
+
+    @keyframes letterFlicker {
+      0%,100% { opacity: 1; transform: scale(1); }
+      45% { opacity: .58; transform: scale(.99); }
+      70% { opacity: .82; transform: scale(1); }
+    }
+
+    @keyframes rowEscape {
+      0%,100% { transform: translateX(0); opacity: 1; }
+      35% { transform: translateX(110vw); opacity: 0; }
+      70% { transform: translateX(0); opacity: 1; }
+    }
+
+    @keyframes pressurePulse {
+      0%,100% { background: var(--fusion-orange); }
+      50% { background: #a65300; }
+    }
+
+    @keyframes countdownThreat {
+      0%,100% { transform: scale(1); color: #ffd99b; }
+      50% { transform: scale(1.12); color: #fff; }
+    }
+
+    @keyframes dangerGridPulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(242,140,40,0); }
+      50% { box-shadow: 0 0 0 8px rgba(242,140,40,.28); }
+    }
+
+    @keyframes selectionPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.45); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes randomZoom {
+      0%,100% { transform: scale(1); }
+      50% { transform: scale(1.55); background: rgba(15,108,189,.14); }
+    }
+
+    @keyframes dangerPop {
+      0%,100% { transform: scale(1); color: inherit; }
+      50% { transform: scale(1.7) rotate(-4deg); color: var(--fusion-orange); text-shadow: 0 0 12px rgba(242,140,40,.9); }
+    }
+
+    @keyframes swapFlash {
+      0%,100% { transform: scale(1); }
+      35% { transform: scale(1.35) rotate(4deg); background: rgba(242,140,40,.20); }
+    }
+
+    @keyframes bossLetterBlast {
+      0% { transform: scale(1); filter: brightness(1); }
+      35% { transform: scale(2.25) rotate(-6deg); filter: brightness(1.8); }
+      70% { transform: scale(1.55) rotate(4deg); filter: brightness(1.25); }
+      100% { transform: scale(1.35); filter: brightness(1); }
+    }
+
+    @keyframes clickRingBurst {
+      0% { opacity: 1; transform: translate(-50%,-50%) scale(.2); }
+      100% { opacity: 0; transform: translate(-50%,-50%) scale(1.8); }
+    }
+
+    @keyframes clickCoreBurst {
+      0% { opacity: 1; transform: translate(-50%,-50%) scale(.2); }
+      60% { opacity: 1; transform: translate(-50%,-50%) scale(1.8); }
+      100% { opacity: 0; transform: translate(-50%,-50%) scale(2.4); }
+    }
+
+    @keyframes clickSparkBurst {
+      0% { opacity: 1; transform: translate(-50%,-50%) rotate(var(--angle)) translateX(0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%,-50%) rotate(var(--angle)) translateX(var(--distance)) scale(.3); }
+    }
+
+    @keyframes fireworkBurst {
+      0% { opacity: 1; transform: rotate(var(--angle)) translateX(0) scale(1); }
+      100% { opacity: 0; transform: rotate(var(--angle)) translateX(var(--distance)) scale(.25); }
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translate3d(0,-10vh,0) rotate(0); }
+      100% { transform: translate3d(var(--drift),120vh,0) rotate(720deg); }
+    }
+
+    @keyframes winBannerMega {
+      0% { opacity: 0; transform: translate(-50%,-50%) scale(.65); }
+      12%,82% { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%,-50%) scale(1.08); }
+    }
+
+    @media(max-width:900px) {
+      .main { grid-template-columns: 1fr; }
+      .sidebar { order: 2; display: grid; grid-template-columns: repeat(2,1fr); max-height: none; }
+      .grid { grid-template-columns: repeat(var(--cols),24px); grid-template-rows: repeat(var(--rows),24px); }
+      .cell { width: 24px; height: 24px; font-size: 18px; }
+      .status-bar { grid-template-columns: 1fr 1fr 1fr; font-size: 15px; }
+      .title-bar { grid-template-columns: 1fr; height: auto; padding: 8px; row-gap: 4px; }
+      .grade-display, .student-name-display, .title-bar span { grid-column: 1; text-align: center; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="start-screen" id="startScreen">
+    <div class="start-card">
+      <div class="start-title">Fusion 360 Word Search</div>
+      <div class="start-subtitle">Find the Fusion 360 vocabulary terms. Every 5th word unlocks a challenge round.</div>
+      <input id="studentNameInput" class="student-name-input" type="text" placeholder="Enter your first and last name" autocomplete="off">
+      <button id="startBtn" class="start-btn">START GAME</button>
+    </div>
+  </div>
+
+  <div class="app">
+    <div class="title-bar">
+      <div id="gradeDisplay" class="grade-display">Grade: 0 / 100</div>
+      <span>Fusion 360 Word Search</span>
+      <div id="studentNameDisplay" class="student-name-display">Name: Not entered</div>
+    </div>
+
+    <div class="status-bar">
+      <div id="progress">0 / 50</div>
+      <div id="timer">⏱ 00:00</div>
+      <div class="score-box"><span id="score">Score: 0</span><span id="scoreDelta" class="score-delta"></span></div>
+      <div id="challenge">FUSION 360</div>
+      <button id="resetBtn" title="Reset puzzle">↻</button>
+    </div>
+
+    <div class="main">
+      <aside class="sidebar" id="wordList"></aside>
+      <section class="puzzle-wrap"><div class="grid" id="grid"></div></section>
+    </div>
+  </div>
+
+  <div class="message" id="message"></div>
+
+  <script>
+    const words = [
+      "SKETCH","EXTRUDE","REVOLVE","SWEEP","LOFT","FILLET","CHAMFER","SHELL","MIRROR","PATTERN",
+      "OFFSET","CONSTRAINT","DIMENSION","TIMELINE","BROWSER","CANVAS","ORIGIN","PLANE","BODY","COMPONENT",
+      "JOINT","ASSEMBLY","APPEARANCE","MATERIAL","RENDER","DRAWING","SECTION","PROJECT","PARAMETER","SPLINE",
+      "ARC","CIRCLE","RECTANGLE","POLYGON","TRIM","MOVE","COPY","PRESSPULL","HOLE","THREAD",
+      "INSPECT","MEASURE","CALIBRATE","WORKSPACE","PROFILE","SURFACE","SOLID","MESH","SKETCHGRID","ORBIT"
+    ].map(w => ({display:w, key:w.replace(/[^A-Z]/g,"")}));
+
+    const wordKeys = words.map(w => w.key);
+
+    const challengeGroups = {
+      easy: ["ARC","LOFT","BODY","MOVE","COPY","HOLE","MESH","SOLID","PLANE","SHELL"],
+      medium: ["SKETCH","EXTRUDE","REVOLVE","SWEEP","FILLET","MIRROR","OFFSET","CANVAS","ORIGIN","RENDER","THREAD","ORBIT","SPLINE","CIRCLE","POLYGON","PROFILE","SURFACE"],
+      hard: ["CHAMFER","PATTERN","CONSTRAINT","DIMENSION","TIMELINE","BROWSER","COMPONENT","ASSEMBLY","APPEARANCE","MATERIAL","DRAWING","SECTION","PROJECT","PARAMETER","RECTANGLE","PRESSPULL","INSPECT","MEASURE","CALIBRATE","WORKSPACE","SKETCHGRID"]
+    };
+
+    const ROWS = 22;
+    const COLS = 24;
+    let gridRows = [];
+
+    const app = document.querySelector(".app");
+    const statusBar = document.querySelector(".status-bar");
+    const grid = document.getElementById("grid");
+    const wordList = document.getElementById("wordList");
+    const progress = document.getElementById("progress");
+    const timer = document.getElementById("timer");
+    const scoreDisplay = document.getElementById("score");
+    const scoreDelta = document.getElementById("scoreDelta");
+    const gradeDisplay = document.getElementById("gradeDisplay");
+    const studentNameDisplay = document.getElementById("studentNameDisplay");
+    const studentNameInput = document.getElementById("studentNameInput");
+    const challengeDisplay = document.getElementById("challenge");
+    const resetBtn = document.getElementById("resetBtn");
+    const startScreen = document.getElementById("startScreen");
+    const startBtn = document.getElementById("startBtn");
+    const message = document.getElementById("message");
+
+    let foundWords = new Set();
+    let foundColorIndex = 0;
+    let isSelecting = false;
+    let startCell = null;
+    let currentSelection = [];
+    let previousSelectionKeys = new Set();
+    let seconds = 0;
+    let timerId = null;
+    let score = 0;
+    let challengeTarget = null;
+    let challengeMode = "none";
+    let rowEscapeActive = false;
+    let rowEscapeTimeout = null;
+    let rowEscapeInterval = null;
+    let pressureActive = false;
+    let pressureSecondsLeft = 0;
+    let pressureInterval = null;
+    let pressurePenaltyAmount = 50;
+    let randomZoomInterval = null;
+    let dangerInterval = null;
+    let swapInterval = null;
+    let mirrorInterval = null;
+    let finalBossClickMode = false;
+    let bossClickedCells = [];
+    let gameStarted = false;
+
+    function makePuzzle(){
+      const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+      const board = Array.from({length: ROWS}, () => Array(COLS).fill(""));
+      const dirs = [[0,1],[1,0],[1,1],[-1,1],[0,-1],[-1,0],[-1,-1],[1,-1]];
+
+      function canPlace(word,r,c,dr,dc){
+        for(let i=0;i<word.length;i++){
+          const rr = r + dr * i;
+          const cc = c + dc * i;
+          if(rr < 0 || rr >= ROWS || cc < 0 || cc >= COLS) return false;
+          if(board[rr][cc] && board[rr][cc] !== word[i]) return false;
+        }
+        return true;
+      }
+
+      function place(word){
+        for(let t=0;t<700;t++){
+          const [dr,dc] = dirs[Math.floor(Math.random() * dirs.length)];
+          const r = Math.floor(Math.random() * ROWS);
+          const c = Math.floor(Math.random() * COLS);
+          if(canPlace(word,r,c,dr,dc)){
+            for(let i=0;i<word.length;i++){
+              board[r + dr * i][c + dc * i] = word[i];
+            }
+            return true;
+          }
+        }
+        return false;
+      }
+
+      words
+        .slice()
+        .sort((a,b) => b.key.length - a.key.length)
+        .forEach(w => place(w.key));
+
+      for(let r=0;r<ROWS;r++){
+        for(let c=0;c<COLS;c++){
+          if(!board[r][c]) board[r][c] = letters[Math.floor(Math.random()*letters.length)];
+        }
+      }
+
+      gridRows = board.map(row => row.join(""));
+    }
+
+    function buildWordList(){
+      wordList.innerHTML = "";
+      words
+        .slice()
+        .sort((a,b) => a.display.localeCompare(b.display))
+        .forEach(w => {
+          const d = document.createElement("div");
+          d.className = "word";
+          d.id = `word-${w.key}`;
+          d.textContent = w.display;
+          wordList.appendChild(d);
+        });
+    }
+
+    function buildGrid(){
+      grid.innerHTML = "";
+      grid.style.setProperty("--rows", gridRows.length);
+      grid.style.setProperty("--cols", gridRows[0].length);
+
+      gridRows.forEach((row,r) => [...row].forEach((letter,c) => {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        const f = (r*7+c*11)%6;
+        if(f===0) cell.classList.add("no-flicker");
+        else cell.classList.add(`flicker-${f}`);
+        cell.textContent = letter;
+        cell.dataset.letter = letter;
+        cell.dataset.row = r;
+        cell.dataset.col = c;
+        grid.appendChild(cell);
+      }));
+    }
+
+    function getCellFromPoint(x,y){
+      const el = document.elementFromPoint(x,y);
+      return el && el.classList.contains("cell") ? el : null;
+    }
+
+    function cellAt(r,c){
+      return document.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+    }
+
+    function clearTemporarySelection(){
+      currentSelection.forEach(c => c.classList.remove("selecting"));
+      currentSelection = [];
+      previousSelectionKeys = new Set();
+    }
+
+    function pulseCell(cell,cls="selection-pop"){
+      cell.classList.remove(cls);
+      void cell.offsetWidth;
+      cell.classList.add(cls);
+      setTimeout(() => cell.classList.remove(cls),700);
+    }
+
+    function makeLine(start,end){
+      const r1 = +start.dataset.row;
+      const c1 = +start.dataset.col;
+      const r2 = +end.dataset.row;
+      const c2 = +end.dataset.col;
+      const dr = r2-r1;
+      const dc = c2-c1;
+
+      if(!(dr===0 || dc===0 || Math.abs(dr)===Math.abs(dc))) return [];
+
+      const sr = Math.sign(dr);
+      const sc = Math.sign(dc);
+      const len = Math.max(Math.abs(dr),Math.abs(dc))+1;
+      const line = [];
+
+      for(let i=0;i<len;i++){
+        const cell = cellAt(r1+sr*i,c1+sc*i);
+        if(cell) line.push(cell);
+      }
+
+      return line;
+    }
+
+    function updateSelection(endCell){
+      if(!startCell || !endCell) return;
+
+      currentSelection.forEach(c => c.classList.remove("selecting"));
+      currentSelection = makeLine(startCell,endCell);
+
+      const newKeys = new Set(currentSelection.map(c => `${c.dataset.row},${c.dataset.col}`));
+
+      currentSelection.forEach(c => {
+        c.classList.add("selecting");
+        const k = `${c.dataset.row},${c.dataset.col}`;
+        if(!previousSelectionKeys.has(k)) pulseCell(c);
+      });
+
+      previousSelectionKeys = newKeys;
+    }
+
+    function selectedText(){
+      return currentSelection.map(c => c.dataset.letter).join("");
+    }
+
+    function getDisplayName(key){
+      return words.find(w => w.key === key)?.display || key;
+    }
+
+    function targetHTML(key){
+      return `<span class="target-word">${getDisplayName(key)}</span>`;
+    }
+
+    function showMessage(text,duration=1500){
+      message.textContent = text;
+      message.classList.add("show");
+      clearTimeout(showMessage.timeout);
+      showMessage.timeout = setTimeout(() => message.classList.remove("show"),duration);
+    }
+
+    function showScoreDelta(points){
+      if(points===0) return;
+      scoreDelta.textContent = `${points>0?"+":""}${points}`;
+      scoreDelta.className = "score-delta";
+      void scoreDelta.offsetWidth;
+      scoreDelta.classList.add("show",points>0?"positive":"negative");
+      clearTimeout(showScoreDelta.timeout);
+      showScoreDelta.timeout = setTimeout(() => {
+        scoreDelta.className = "score-delta";
+        scoreDelta.textContent = "";
+      },1000);
+    }
+
+    function addScore(points){
+      const old = score;
+      score = Math.max(0,score+points);
+      scoreDisplay.textContent = `Score: ${score}`;
+      showScoreDelta(score-old);
+    }
+
+    function speedBonus(){
+      if(seconds<300) return 50;
+      if(seconds<600) return 30;
+      if(seconds<900) return 15;
+      return 0;
+    }
+
+    function startGame(){
+      const studentName = studentNameInput.value.trim();
+      if(!studentName){
+        studentNameInput.focus();
+        showMessage("Enter your name before starting.",2200);
+        return;
+      }
+
+      studentNameDisplay.textContent = `Name: ${studentName}`;
+
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(AC && !window.gameAudioContext) window.gameAudioContext = new AC();
+      if(window.gameAudioContext?.state==="suspended") window.gameAudioContext.resume();
+
+      gameStarted = true;
+      startScreen.classList.add("hidden");
+      startTimer();
+      showMessage("Game started.");
+    }
+
+    function playTone(freq,dur,type="sine",vol=.08,delay=0){
+      if(!gameStarted) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return;
+      if(!window.gameAudioContext) window.gameAudioContext = new AC();
+      const ctx = window.gameAudioContext;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq,ctx.currentTime+delay);
+      gain.gain.setValueAtTime(.0001,ctx.currentTime+delay);
+      gain.gain.exponentialRampToValueAtTime(vol,ctx.currentTime+delay+.01);
+      gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+delay+dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime+delay);
+      osc.stop(ctx.currentTime+delay+dur+.03);
+    }
+
+    function playSmallErrorSound(){
+      playTone(760,.075,"sine",.24,0);
+      playTone(520,.09,"sine",.21,.07);
+    }
+
+    function playChallengeErrorSound(){
+      playTone(660,.13,"sawtooth",.30,0);
+      playTone(520,.16,"sawtooth",.315,.10);
+      playTone(390,.18,"square",.255,.23);
+    }
+
+    function playCorrectSound(){
+      playTone(523,.08,"sine",.21,0);
+      playTone(659,.09,"sine",.21,.08);
+      playTone(784,.12,"triangle",.195,.17);
+    }
+
+    function playCelebrationSound(){
+      const notes = [523,659,784,1046,1318,1568,2093];
+      notes.forEach((n,i) => playTone(n,.18,i<4?"triangle":"sine",.32,i*.11));
+      playTone(262,1.15,"sine",.22,.05);
+      playTone(392,1.05,"triangle",.18,.18);
+      setTimeout(() => {
+        [1046,1318,1568,2093].forEach((n,i) => playTone(n,.22,"sine",.30,i*.08));
+        playTone(523,.9,"triangle",.22,.05);
+      },900);
+    }
+
+    function playFinalWordClickSound(step,total,isFinal=false){
+      const ratio = Math.max(.15,step/total);
+      const base = 520 + Math.round(ratio*520);
+      playTone(base,.08,"triangle",isFinal?.34:.22,0);
+      playTone(base+180,.10,"sine",isFinal?.32:.20,.06);
+      if(isFinal){
+        playTone(1568,.18,"sine",.38,.14);
+        playTone(2093,.22,"triangle",.34,.28);
+      }
+    }
+
+    function playRowEscapeSound(){
+      playTone(240,.16,"sawtooth",.12,0);
+      playTone(360,.18,"triangle",.10,.06);
+      playTone(520,.12,"sine",.09,.16);
+    }
+
+    function triggerNormalMistakeEffect(){
+      playSmallErrorSound();
+      app.classList.remove("shake-soft");
+      void app.offsetWidth;
+      app.classList.add("shake-soft");
+    }
+
+    function triggerChallengeMistakeEffect(){
+      playChallengeErrorSound();
+      app.classList.remove("challenge-warning");
+      statusBar.classList.remove("challenge-flash");
+      void app.offsetWidth;
+      app.classList.add("challenge-warning");
+      statusBar.classList.add("challenge-flash");
+      setTimeout(() => app.classList.remove("challenge-warning"),600);
+      setTimeout(() => statusBar.classList.remove("challenge-flash"),700);
+    }
+
+    function resetVisualLetters(){
+      document.querySelectorAll(".cell").forEach(c => {
+        c.textContent = c.dataset.letter;
+        c.classList.remove("row-escape","random-zoom","danger-pop","swap-flash","boss-clicked","boss-blast");
+      });
+    }
+
+    function stopAllChallengeEffects(){
+      rowEscapeActive = false;
+      pressureActive = false;
+      pressureSecondsLeft = 0;
+      finalBossClickMode = false;
+      bossClickedCells = [];
+      app.classList.remove("pressure-active","danger-active","mirror-active","final-boss-active");
+      grid.classList.remove("flicker-active");
+      clearTimeout(rowEscapeTimeout);
+      [rowEscapeInterval,pressureInterval,randomZoomInterval,dangerInterval,swapInterval,mirrorInterval].forEach(clearInterval);
+      rowEscapeTimeout = rowEscapeInterval = pressureInterval = randomZoomInterval = dangerInterval = swapInterval = mirrorInterval = null;
+      resetVisualLetters();
+    }
+
+    function startPressureCountdown(sec,penalty=50){
+      pressureActive = true;
+      pressureSecondsLeft = sec;
+      pressurePenaltyAmount = penalty;
+      app.classList.add("pressure-active");
+      clearInterval(pressureInterval);
+      updatePressureDisplay();
+      pressureInterval = setInterval(() => {
+        if(!pressureActive || !challengeTarget) return;
+        pressureSecondsLeft--;
+        updatePressureDisplay();
+        if(pressureSecondsLeft<=0){
+          addScore(-pressurePenaltyAmount);
+          triggerChallengeMistakeEffect();
+          showMessage(`Pressure penalty: -${pressurePenaltyAmount}. Timer restarted.`);
+          pressureSecondsLeft = sec;
+          updatePressureDisplay();
+        }
+      },1000);
+    }
+
+    function getChallengeRewardLabel(mode){
+      if(mode==="rowEscape") return "Earn: +175 + Speed Bonus";
+      if(mode==="pressure") return "Earn: +200 + Speed Bonus + Time Bonus";
+      if(mode==="danger") return "Earn: +225 + Speed Bonus";
+      if(mode==="combo") return "Earn: +250 + Speed Bonus";
+      if(mode==="highPressure") return "Earn: +260 + Speed Bonus";
+      if(mode==="finalStretch") return "Earn: +300 + Speed Bonus + Time Bonus";
+      if(mode==="finalBoss") return "Earn: +500 + Speed Bonus + Time Bonus";
+      return "Earn: +150 + Speed Bonus";
+    }
+
+    function getChallengePenaltyLabel(mode){
+      if(mode==="rowEscape") return "Wrong: -30";
+      if(mode==="pressure") return "Wrong: -35";
+      if(mode==="danger") return "Wrong: -50";
+      if(mode==="combo") return "Wrong: -40";
+      if(mode==="highPressure") return "Wrong: -45";
+      if(mode==="finalStretch") return "Wrong: -70";
+      if(mode==="finalBoss") return "Wrong: -80";
+      return "Wrong: -25";
+    }
+
+    function challengeInfo(mode){
+      return `${getChallengeRewardLabel(mode)} | ${getChallengePenaltyLabel(mode)}`;
+    }
+
+    function updatePressureDisplay(){
+      if(!pressureActive || !challengeTarget) return;
+      const label = challengeMode==="finalStretch" ? "Final Stretch" : challengeMode==="finalBoss" ? "Final Word" : "Pressure Round";
+      challengeDisplay.innerHTML = `${label} | Find: ${targetHTML(challengeTarget)} | ${challengeInfo(challengeMode)} <span class="pressure-countdown">${pressureSecondsLeft}</span><span class="pressure-loss">-${pressurePenaltyAmount}</span>`;
+    }
+
+    function triggerRowEscape(count=1){
+      if(!rowEscapeActive) return;
+      playRowEscapeSound();
+      const chosen = new Set();
+      while(chosen.size<count && chosen.size<gridRows.length){
+        chosen.add(Math.floor(Math.random()*gridRows.length));
+      }
+      chosen.forEach(row => {
+        const cells = [...document.querySelectorAll(`.cell[data-row="${row}"]`)]
+          .filter(c => !c.classList.contains("selecting"));
+        cells.forEach(c => c.classList.add("row-escape"));
+        setTimeout(() => cells.forEach(c => c.classList.remove("row-escape")),1900);
+      });
+    }
+
+    function startRowEscapeAfterDelay(count=1,delay=1000,interval=5500){
+      rowEscapeActive = true;
+      showMessage(count===2 ? "Combo Row Escape: two rows started." : "Row Escape started.");
+      clearTimeout(rowEscapeTimeout);
+      clearInterval(rowEscapeInterval);
+      rowEscapeTimeout = setTimeout(() => {
+        triggerRowEscape(count);
+        rowEscapeInterval = setInterval(() => triggerRowEscape(count),interval);
+      },delay);
+    }
+
+    function getRandomCells(count){
+      const cells = [...document.querySelectorAll(".cell:not(.found):not(.selecting)")];
+      const selected = [];
+      while(selected.length<count && cells.length>0){
+        selected.push(cells.splice(Math.floor(Math.random()*cells.length),1)[0]);
+      }
+      return selected;
+    }
+
+    function startRandomZoom(count=5,interval=1700){
+      clearInterval(randomZoomInterval);
+      randomZoomInterval = setInterval(() => getRandomCells(count).forEach(c => pulseCell(c,"random-zoom")),interval);
+    }
+
+    function startDangerEffects(){
+      app.classList.add("danger-active");
+      showMessage("Danger Round: orange letters may jump. Wrong = -50.",2200);
+      clearInterval(dangerInterval);
+      dangerInterval = setInterval(() => getRandomCells(7).forEach(c => pulseCell(c,"danger-pop")),1400);
+    }
+
+    function startMirrorEffects(interval=6500,pulseDuration=850,includeZoom=true,zoomCount=2,zoomInterval=2800){
+      app.classList.remove("mirror-active");
+      clearInterval(mirrorInterval);
+      const pulse = () => {
+        app.classList.add("mirror-active");
+        setTimeout(() => app.classList.remove("mirror-active"),pulseDuration);
+      };
+      pulse();
+      mirrorInterval = setInterval(pulse,interval);
+      if(includeZoom) startRandomZoom(zoomCount,zoomInterval);
+    }
+
+    function startSwapDistraction(interval=1800){
+      clearInterval(swapInterval);
+      swapInterval = setInterval(() => {
+        const [a,b] = getRandomCells(2);
+        if(!a || !b) return;
+        const oldA = a.textContent;
+        const oldB = b.textContent;
+        a.textContent = oldB;
+        b.textContent = oldA;
+        pulseCell(a,"swap-flash");
+        pulseCell(b,"swap-flash");
+        setTimeout(() => {
+          if(!a.classList.contains("found")) a.textContent = a.dataset.letter;
+          if(!b.classList.contains("found")) b.textContent = b.dataset.letter;
+        },950);
+      },interval);
+    }
+
+    function createClickExplosion(cell,step,total,isFinal=false){
+      const rect = cell.getBoundingClientRect();
+      const x = rect.left + rect.width/2;
+      const y = rect.top + rect.height/2;
+      const strength = Math.max(.25,step/total);
+      const wrapper = document.createElement("div");
+      wrapper.className = "click-explosion";
+      wrapper.style.left = `${x}px`;
+      wrapper.style.top = `${y}px`;
+
+      const ring = document.createElement("div");
+      ring.className = "click-ring";
+      const ringSize = isFinal ? 230 : 70 + strength * 130;
+      ring.style.width = `${ringSize}px`;
+      ring.style.height = `${ringSize}px`;
+      wrapper.appendChild(ring);
+
+      const core = document.createElement("div");
+      core.className = "click-core";
+      core.style.width = isFinal ? "34px" : `${18 + strength * 12}px`;
+      core.style.height = core.style.width;
+      wrapper.appendChild(core);
+
+      const sparks = isFinal ? 64 : 18 + Math.round(strength*30);
+      for(let i=0;i<sparks;i++){
+        const s = document.createElement("div");
+        s.className = "click-spark";
+        s.style.width = isFinal ? "13px" : `${8+strength*5}px`;
+        s.style.height = s.style.width;
+        s.style.setProperty("--angle",`${360/sparks*i}deg`);
+        s.style.setProperty("--distance",`${(isFinal?170:75)+strength*120+i%5*12}px`);
+        s.style.color = `hsl(${(30+i*17)%360},95%,${isFinal?65:58}%)`;
+        s.style.background = s.style.color;
+        wrapper.appendChild(s);
+      }
+      document.body.appendChild(wrapper);
+      setTimeout(() => wrapper.remove(),isFinal?1500:1100);
+    }
+
+    function createWinConfetti(){
+      const confetti = document.createElement("div");
+      confetti.className = "confetti";
+      for(let i=0;i<180;i++){
+        const p = document.createElement("div");
+        p.className = "confetti-piece";
+        p.style.left = `${Math.random()*100}vw`;
+        p.style.setProperty("--h",`${Math.floor(Math.random()*360)}`);
+        p.style.setProperty("--dur",`${4+Math.random()*3}s`);
+        p.style.setProperty("--drift",`${(Math.random()*320-160).toFixed(0)}px`);
+        p.style.animationDelay = `${(Math.random()*1.2).toFixed(2)}s`;
+        confetti.appendChild(p);
+      }
+      document.body.appendChild(confetti);
+      return confetti;
+    }
+
+    function challengePenalty(){
+      if(challengeMode==="rowEscape") return -30;
+      if(challengeMode==="pressure") return -35;
+      if(challengeMode==="danger") return -50;
+      if(challengeMode==="combo") return -40;
+      if(challengeMode==="highPressure") return -45;
+      if(challengeMode==="finalStretch") return -70;
+      if(challengeMode==="finalBoss") return -80;
+      return -25;
+    }
+
+    function challengeReward(){
+      if(challengeMode==="rowEscape") return 175 + speedBonus();
+      if(challengeMode==="pressure") return 200 + speedBonus() + Math.max(0,pressureSecondsLeft*2);
+      if(challengeMode==="danger") return 225 + speedBonus();
+      if(challengeMode==="combo") return 250 + speedBonus();
+      if(challengeMode==="highPressure") return 260 + speedBonus();
+      if(challengeMode==="finalStretch") return 300 + speedBonus() + Math.max(0,pressureSecondsLeft*2);
+      if(challengeMode==="finalBoss") return 500 + speedBonus() + Math.max(0,pressureSecondsLeft*3);
+      return 150 + speedBonus();
+    }
+
+    function configureChallengeExperience(n){
+      stopAllChallengeEffects();
+      challengeMode = "target";
+      if(n===5){
+        challengeDisplay.innerHTML = `Target Challenge | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("target")}`;
+        showMessage("5th term: assigned Fusion term only.");
+      }else if(n===10){
+        challengeMode = "flicker";
+        grid.classList.add("flicker-active");
+        challengeDisplay.innerHTML = `Fading Letters | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("target")}`;
+        showMessage("10th term: letters fade in and out.");
+      }else if(n===15){
+        challengeMode = "rowEscape";
+        challengeDisplay.innerHTML = `Row Escape | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("rowEscape")}`;
+        startRowEscapeAfterDelay(1,1000,5500);
+      }else if(n===20){
+        challengeMode = "pressure";
+        challengeDisplay.innerHTML = `Pressure Round | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("pressure")}`;
+        showMessage("20th term: beat the countdown or lose points.");
+        startPressureCountdown(20,50);
+      }else if(n===25){
+        challengeMode = "danger";
+        challengeDisplay.innerHTML = `Danger Round | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("danger")}`;
+        startDangerEffects();
+      }else if(n===30){
+        challengeMode = "combo";
+        grid.classList.add("flicker-active");
+        challengeDisplay.innerHTML = `Combo Round | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("combo")}`;
+        startRowEscapeAfterDelay(2,1000,5200);
+        startRandomZoom(4,1800);
+        showMessage("30th term: fading letters, two escaping rows, and random zoom.",2200);
+      }else if(n===35){
+        challengeMode = "pressure";
+        challengeDisplay.innerHTML = `Precision Round | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("pressure")}`;
+        showMessage("35th term: precision plus countdown pressure.");
+        startPressureCountdown(15,75);
+      }else if(n===40){
+        challengeMode = "highPressure";
+        challengeDisplay.innerHTML = `High Pressure | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("highPressure")}`;
+        startRowEscapeAfterDelay(1,1000,5600);
+        startMirrorEffects(6500,850,true,2,2800);
+        showMessage("40th term: brief mirror pulses, slower row escape, lighter random zoom.",2600);
+      }else if(n===45){
+        challengeMode = "finalStretch";
+        grid.classList.add("flicker-active");
+        challengeDisplay.innerHTML = `Final Stretch | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("finalStretch")}`;
+        startSwapDistraction(1600);
+        startPressureCountdown(18,90);
+        showMessage("45th term: letters swap briefly, then return. Beat the timer.",2600);
+      }else if(n===50){
+        challengeMode = "finalBoss";
+        finalBossClickMode = true;
+        app.classList.add("final-boss-active");
+        grid.classList.add("flicker-active");
+        challengeDisplay.innerHTML = `Final Word | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("finalBoss")}`;
+        startRowEscapeAfterDelay(2,1000,4200);
+        startMirrorEffects(2400,1300,true,6,1400);
+        startSwapDistraction(1500);
+        startDangerEffects();
+        startPressureCountdown(20,100);
+        showMessage("FINAL WORD: click each letter of the assigned Fusion term in order.",4200);
+      }else{
+        challengeDisplay.innerHTML = `Challenge | Find: ${targetHTML(challengeTarget)} | ${getChallengeRewardLabel("target")}`;
+      }
+    }
+
+    function chooseChallengeTarget(){
+      const n = foundWords.size + 1;
+      if(n%5!==0 || foundWords.size>=words.length){
+        challengeTarget = null;
+        challengeMode = "none";
+        stopAllChallengeEffects();
+        challengeDisplay.textContent = "FUSION 360";
+        return;
+      }
+      const num = n/5;
+      let group = "hard";
+      if(num<=2) group = "easy";
+      else if(num<=5) group = "medium";
+      let pool = challengeGroups[group].filter(k => !foundWords.has(k));
+      if(pool.length===0) pool = wordKeys.filter(k => !foundWords.has(k));
+      challengeTarget = pool[Math.floor(Math.random()*pool.length)];
+      configureChallengeExperience(n);
+    }
+
+    function completeMatchedWord(matched){
+      playCorrectSound();
+      foundWords.add(matched);
+      const colorClass = `found-color-${foundColorIndex%8}`;
+      foundColorIndex++;
+      currentSelection.forEach(c => {
+        c.classList.remove("selecting","boss-clicked","boss-blast","found-color-0","found-color-1","found-color-2","found-color-3","found-color-4","found-color-5","found-color-6","found-color-7");
+        c.classList.add("found",colorClass);
+        c.textContent = c.dataset.letter;
+      });
+      document.getElementById(`word-${matched}`)?.classList.add("found");
+      const pts = challengeTarget ? challengeReward() : 100 + speedBonus();
+      addScore(pts);
+      showMessage(`Found: ${getDisplayName(matched)} +${pts}`);
+      updateProgress();
+      if(challengeTarget) stopAllChallengeEffects();
+      chooseChallengeTarget();
+      if(foundWords.size===words.length) celebrateWin();
+    }
+
+    function acceptSelection(){
+      const text = selectedText();
+      const reversed = [...text].reverse().join("");
+      let matched = null;
+      if(wordKeys.includes(text)) matched = text;
+      if(wordKeys.includes(reversed)) matched = reversed;
+
+      if(matched && foundWords.has(matched)){
+        clearTemporarySelection();
+        showMessage("That term was already found.");
+      }else if(challengeTarget && matched!==challengeTarget){
+        clearTemporarySelection();
+        const p = challengePenalty();
+        addScore(p);
+        triggerChallengeMistakeEffect();
+        showMessage(`Wrong target. ${p} points. Find ${getDisplayName(challengeTarget)}.`);
+      }else if(matched){
+        completeMatchedWord(matched);
+      }else{
+        clearTemporarySelection();
+        if(text.length>1){
+          const p = challengeTarget ? challengePenalty() : -10;
+          addScore(p);
+          if(challengeTarget){
+            triggerChallengeMistakeEffect();
+            showMessage(`Wrong highlight. Challenge penalty: ${p}`);
+          }else{
+            triggerNormalMistakeEffect();
+            showMessage("Wrong highlight: -10");
+          }
+        }
+      }
+
+      currentSelection = [];
+      startCell = null;
+      isSelecting = false;
+      previousSelectionKeys = new Set();
+    }
+
+    function handleFinalBossClick(cell){
+      if(!challengeTarget || !finalBossClickMode) return;
+      const idx = bossClickedCells.length;
+      const expected = challengeTarget[idx];
+
+      if(cell.dataset.letter===expected && !cell.classList.contains("boss-clicked")){
+        bossClickedCells.push(cell);
+        cell.classList.add("boss-clicked");
+        cell.classList.remove("boss-blast");
+        void cell.offsetWidth;
+        cell.classList.add("boss-blast");
+        setTimeout(() => cell.classList.remove("boss-blast"),600);
+        const clickNumber = bossClickedCells.length;
+        const isFinal = clickNumber === challengeTarget.length;
+        playFinalWordClickSound(clickNumber,challengeTarget.length,isFinal);
+        createClickExplosion(cell,clickNumber,challengeTarget.length,isFinal);
+        currentSelection = bossClickedCells;
+        if(isFinal) setTimeout(() => completeMatchedWord(challengeTarget),260);
+      }else{
+        addScore(challengePenalty());
+        triggerChallengeMistakeEffect();
+        bossClickedCells.forEach(c => c.classList.remove("boss-clicked","boss-blast"));
+        bossClickedCells = [];
+        currentSelection = [];
+        showMessage("Final Word mistake. Start the term again.");
+      }
+    }
+
+    function updateProgress(){
+      progress.textContent = `${foundWords.size} / ${words.length}`;
+      gradeDisplay.textContent = `Grade: ${foundWords.size*2} / 100`;
+      if(foundWords.size===words.length){
+        showMessage("Puzzle complete.");
+        clearInterval(timerId);
+      }
+    }
+
+    function startTimer(){
+      clearInterval(timerId);
+      seconds = 0;
+      timerId = setInterval(() => {
+        seconds++;
+        const m = String(Math.floor(seconds/60)).padStart(2,"0");
+        const s = String(seconds%60).padStart(2,"0");
+        timer.textContent = `⏱ ${m}:${s}`;
+      },1000);
+    }
+
+    function celebrateWin(){
+      playCelebrationSound();
+      const overlay = document.createElement("div");
+      overlay.className = "fireworks";
+      document.body.appendChild(overlay);
+      const confetti = createWinConfetti();
+      const banner = document.createElement("div");
+      banner.className = "win-banner";
+      banner.innerHTML = `PUZZLE COMPLETE<br><span style="font-size:40%; color:#f28c28;">Final Score: ${score}</span>`;
+      document.body.appendChild(banner);
+
+      const bursts = [["12%","20%"],["28%","15%"],["44%","18%"],["60%","16%"],["78%","22%"],["18%","40%"],["36%","34%"],["54%","38%"],["72%","35%"],["86%","44%"],["24%","62%"],["42%","56%"],["58%","62%"],["76%","60%"]];
+      bursts.forEach(([x,y],bi) => {
+        for(let wave=0;wave<2;wave++){
+          const count = wave===0 ? 34 : 26;
+          for(let i=0;i<count;i++){
+            const p = document.createElement("div");
+            p.className = "firework";
+            p.style.setProperty("--x",x);
+            p.style.setProperty("--y",y);
+            p.style.setProperty("--angle",`${360/count*i}deg`);
+            p.style.setProperty("--distance",`${100+i%6*18+wave*16}px`);
+            p.style.setProperty("--h",`${(bi*31+i*11+wave*45)%360}`);
+            p.style.animationDelay = `${bi*.09+wave*.18}s`;
+            overlay.appendChild(p);
+          }
+        }
+      });
+
+      setTimeout(() => {
+        overlay.remove();
+        confetti.remove();
+        banner.remove();
+      },6200);
+    }
+
+    function resetPuzzle(){
+      foundWords = new Set();
+      foundColorIndex = 0;
+      startCell = null;
+      currentSelection = [];
+      previousSelectionKeys = new Set();
+      bossClickedCells = [];
+      isSelecting = false;
+      score = 0;
+      challengeTarget = null;
+      challengeMode = "none";
+      gameStarted = false;
+      stopAllChallengeEffects();
+      scoreDisplay.textContent = "Score: 0";
+      challengeDisplay.textContent = "FUSION 360";
+      gradeDisplay.textContent = "Grade: 0 / 100";
+      studentNameDisplay.textContent = "Name: Not entered";
+      studentNameInput.value = "";
+      makePuzzle();
+      buildGrid();
+      document.querySelectorAll(".word").forEach(w => w.classList.remove("found"));
+      updateProgress();
+      chooseChallengeTarget();
+      clearInterval(timerId);
+      seconds = 0;
+      timer.textContent = "⏱ 00:00";
+      startScreen.classList.remove("hidden");
+    }
+
+    grid.addEventListener("pointerdown",e => {
+      if(!gameStarted) return;
+      if(!e.target.classList.contains("cell")) return;
+      clearTemporarySelection();
+      if(finalBossClickMode){
+        handleFinalBossClick(e.target);
+        return;
+      }
+      isSelecting = true;
+      startCell = e.target;
+      previousSelectionKeys = new Set();
+      try { grid.setPointerCapture(e.pointerId); } catch(err) {}
+      updateSelection(e.target);
+    });
+
+    grid.addEventListener("pointermove",e => {
+      if(!isSelecting || finalBossClickMode) return;
+      const cell = getCellFromPoint(e.clientX,e.clientY);
+      if(cell) updateSelection(cell);
+    });
+
+    function finishSelection(e){
+      if(!isSelecting || finalBossClickMode) return;
+      if(e && typeof e.pointerId!=="undefined"){
+        try {
+          if(grid.hasPointerCapture(e.pointerId)) grid.releasePointerCapture(e.pointerId);
+        } catch(err) {}
+      }
+      acceptSelection();
+    }
+
+    grid.addEventListener("pointerup",finishSelection);
+    grid.addEventListener("pointercancel",finishSelection);
+    window.addEventListener("pointerup",finishSelection);
+    resetBtn.addEventListener("click",resetPuzzle);
+    startBtn.addEventListener("click",startGame);
+
+    makePuzzle();
+    buildWordList();
+    buildGrid();
+    updateProgress();
+    chooseChallengeTarget();
+    timer.textContent = "⏱ 00:00";
+  </script>
+</body>
+</html>
